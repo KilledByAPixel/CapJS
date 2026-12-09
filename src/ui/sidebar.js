@@ -40,14 +40,15 @@ export function el(tag, { dataset = {}, ...props } = {}, children = []) {
   return e
 }
 
-// Calls onFiles(File[]) for files dropped on `target`.
-export function installFileDrop(target, onFiles) {
+// Calls onFiles(File[]) for files dropped on `target`. With `capture`, the drop is taken
+// before anything inside `target` sees it (the editor would insert the file's text).
+export function installFileDrop(target, onFiles, { capture = false } = {}) {
   const isFileDrag = e => [...(e.dataTransfer?.types ?? [])].includes('Files')
   target.addEventListener('dragover', e => {
     if (!isFileDrag(e)) return
     e.preventDefault()
     target.classList.add('drop-target')
-  })
+  }, capture)
   target.addEventListener('dragleave', e => {
     if (!target.contains(e.relatedTarget)) target.classList.remove('drop-target')
   })
@@ -57,7 +58,7 @@ export function installFileDrop(target, onFiles) {
     target.classList.remove('drop-target')
     const files = [...e.dataTransfer.files]
     if (files.length) onFiles(files)
-  })
+  }, capture)
 }
 
 export function createSidebar({ templates, open = true, handlers }) {

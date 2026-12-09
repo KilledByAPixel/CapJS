@@ -110,7 +110,7 @@ export function createCanvasPanel({ session, settings, saveSettings, kv = null }
     const files = [...(e.dataTransfer?.files ?? [])]
     const file = files.find(f => f.type.startsWith('image/'))
     if (file) loadImage(file)
-    else alert(`${files[0]?.name || 'That file'} isn't an image. Drop an image here to use it as the custom image; drop code files on the library sidebar.`)
+    else alert(`${files[0]?.name || 'That file'} isn't an image. Drop an image here to use it as the custom image; drop code files on the editor.`)
   })
 
   // --- Safe start ---

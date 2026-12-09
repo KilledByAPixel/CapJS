@@ -262,3 +262,40 @@ test('turning loop protection off lets a very slow frame finish; New turns it ba
   await page.click('#btn-new'); await page.click('[data-template="dweet"]')
   await expect(page.locator('#loop-protect')).toBeChecked()
 })
+test('a text file dropped on the editor opens as a new creation', async ({ page }) => {
+  const before = await page.evaluate(() => capjsDebug.session.code)
+  await page.evaluate(() => {
+    const dt = new DataTransfer(); dt.items.add(new File(['x.fillRect(0,0,1920,1080)'], 'dropped.txt', { type: 'text/plain' }))
+    const target = document.querySelector('#editor .cm-content')
+    const fire = type => target.dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer: dt }))
+    fire('dragenter'); fire('dragover'); fire('drop')
+  })
+  await expect(page.locator('#creation-name')).toHaveValue('dropped')
+  expect(await page.evaluate(() => capjsDebug.session.code)).toBe('x.fillRect(0,0,1920,1080)')
+  await expect(page.locator('.lib-item')).toHaveCount(2) // the creation open before is kept
+  await expect(page.locator('#drop-overlay')).toBeHidden()
+  await expect.poll(() => ink(page)).toBeGreaterThan(0.95)
+  expect(before).not.toBe('x.fillRect(0,0,1920,1080)')
+})
+test('a CSS filter set by the program applies to the canvas background too', async ({ page }) => {
+  await typeCode(page, 'c.style.filter="invert()";x.fillRect(0,0,960,1080)') // black left half on the white background
+  const canvas = page.frameLocator('#canvas-host iframe').locator('canvas')
+  await expect(canvas).toHaveCSS('background-color', 'rgb(255, 255, 255)')
+  await expect(canvas).toHaveCSS('filter', 'invert(1)')
+  await expect.poll(() => page.evaluate(() => capjsDebug.session.state.step)).toBeGreaterThan(0)
+  // Inverted: the drawn half shows white and the background black.
+  const png = (await page.locator('#canvas-host').screenshot()).toString('base64')
+  const [left, right] = await page.evaluate(async png => {
+    const bitmap = await createImageBitmap(await (await fetch('data:image/png;base64,' + png)).blob())
+    const cv = new OffscreenCanvas(bitmap.width, bitmap.height), g = cv.getContext('2d')
+    g.drawImage(bitmap, 0, 0)
+    return [0.25, 0.75].map(f => g.getImageData(bitmap.width * f | 0, bitmap.height / 2 | 0, 1, 1).data[0])
+  }, png)
+  expect(left).toBeGreaterThan(200)
+  expect(right).toBeLessThan(50)
+})
+test('u is the program function in a dweet', async ({ page }) => {
+  await typeCode(page, 'typeof u=="function"&&(u+"").includes("fillRect")&&x.fillRect(0,0,1920,1080)')
+  await expect.poll(() => ink(page)).toBeGreaterThan(0.95)
+  await expect(page.locator('#error-bar')).toBeEmpty()
+})

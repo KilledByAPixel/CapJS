@@ -75,6 +75,8 @@ export function createRuntime({ canvas, globalScope, now = () => performance.now
     const body = loopProtect ? wrapLoops(code) : code
     try {
       u = new Function('t', body)
+      // Dweets read their own source from u (u+''): show the code as written, not loop-wrapped.
+      if (body !== code) u.toString = () => `function anonymous(t\n) {\n${code}\n}`
     } catch (e) {
       compileError = describeError(e, { code }) // the original code, so the location is the editor's
     }
@@ -223,7 +225,8 @@ export function createRuntime({ canvas, globalScope, now = () => performance.now
         deadline = now() + msg.budgetMs
         guardCalls = 0
         for (const i of msg.frames) {
-          Object.assign(globalScope, { t: i / 60, time: i / 60, frame: i + 1 })
+          // u is the program's own function, as on Dwitter; set each step, so assigning to it doesn't stick.
+          Object.assign(globalScope, { t: i / 60, time: i / 60, frame: i + 1, u })
           try {
             if (mode === 'shadertoy') drawShader(i)
             else u?.(i / 60)

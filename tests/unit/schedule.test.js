@@ -9,9 +9,10 @@ test('targets', () => {
   expect(captureTargets({ seconds: 2, fps: 60, speed: 1 })).toHaveLength(120)
   expect(captureTargets({ seconds: 0.5, fps: 12, speed: 1 })).toEqual([0, 5, 10, 15, 20, 25]) // any typed fps
 })
-test('delays follow the fps as typed, with no cap; memory estimate', () => {
+test('delays follow the fps as typed, never under 20 ms; memory estimate', () => {
   expect(gifDelays(30, 3)).toEqual([30, 40, 30])
-  expect(gifDelays(60, 3)).toEqual([20, 10, 20]) // whole hundredths of a second, averaging 60 fps
+  expect(gifDelays(60, 6)).toEqual([20, 20, 20, 20, 20, 20]) // browsers show a 10 ms frame for 100 ms
+  expect(gifDelays(120, 2)).toEqual([20, 20])
   expect(gifDelays(12, 2)).toEqual([80, 90])
   expect(schedule.effectiveFps).toBeUndefined()
   expect(schedule.GIF_MAX_FPS).toBeUndefined()

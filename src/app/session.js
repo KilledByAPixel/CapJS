@@ -41,6 +41,7 @@ export function createSession({ container, editor, clock, settings, library = nu
   let loopProtect = true // stops hung programs; turned off by hand for very slow ones, back on at each open
   let suspended = false // a capture is running: nothing drives the live runner
   let restartPending = false // a restart asked for while suspended, run on resume
+  let rebuildPending = false // likewise a rebuild; a pending restart wins
   let image = null
   let changeTimer = null, draftTimer = null
 
@@ -213,7 +214,11 @@ export function createSession({ container, editor, clock, settings, library = nu
   }
 
   async function rebuild() {
-    if (suspended || safeStart || !runner?.supportsTime || runner.dead || wantedKey() !== runnerKey) return restart()
+    if (suspended) { // the capture may be running on the live runner: keep its program as it is
+      rebuildPending = true
+      return
+    }
+    if (safeStart || !runner?.supportsTime || runner.dead || wantedKey() !== runnerKey) return restart()
     flushDraft() // stored before the code runs, in case it hangs the page
     const gen = generation, r = runner
     const wasPausedByError = pausedByError
@@ -405,10 +410,32 @@ export function createSession({ container, editor, clock, settings, library = nu
 
     suspendLive(on) {
       suspended = !!on
-      if (!suspended && restartPending) {
-        restartPending = false
-        restart()
+      if (suspended) return
+      const [restarts, rebuilds] = [restartPending, rebuildPending]
+      restartPending = rebuildPending = false
+      if (restarts) restart()
+      else if (rebuilds) rebuild()
+    },
+
+    // With on-change set to rebuild or nothing, a capture continues the running program
+    // from where it is (after a warm-up, say) instead of starting it over. Call while
+    // suspended: resolves {runner, start} (the live runner and its next step), or null
+    // when the capture must run a fresh copy from the beginning.
+    async beginLiveCapture() {
+      while (busy) await new Promise(resolve => setTimeout(resolve, 5)) // a live step still in flight
+      if (settings.onChange === 'restart' || restartPending || safeStart || error
+        || !runner?.supportsTime || runner.dead || wantedKey() !== runnerKey) return null
+      return { runner, start: lastStep + 1 }
+    },
+
+    // The live capture ran the program up to step `last`: the live view goes on from there.
+    endLiveCapture(last) {
+      if (runner?.dead) restartPending = true // a frame hung and the watchdog stopped the program
+      else if (last > lastStep) {
+        lastStep = last
+        clock.seek(last)
       }
+      emitState()
     },
 
     getRunner: () => runner,

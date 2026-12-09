@@ -6,7 +6,7 @@
 // If the library opens but no creation can be loaded at boot, the app also falls
 // back to an in-memory creation (Save then downloads too).
 
-import { createSidebar } from '../ui/sidebar.js'
+import { createSidebar, installFileDrop } from '../ui/sidebar.js'
 import { createGallery } from '../ui/gallery.js'
 import { createHistory } from '../ui/history.js'
 import { downloadBlob } from '../ui/download.js'
@@ -47,6 +47,15 @@ export function createLibraryController({ session, settings, saveSettings, lib }
   }
 
   if (!lib) {
+    // A file dropped on the editor replaces the in-memory creation.
+    installFileDrop($('editor'), async ([file]) => {
+      const code = await file.text()
+      if (code.includes('\0')) return alert(`Could not load ${file.name}: it is not a text file.`)
+      session.open({
+        creation: { id: null, name: file.name.replace(/\.[^./\\]*$/, '') },
+        version: { code, mode: 'auto', runMode: 'auto', settings: DEFAULT_CREATION_SETTINGS },
+      })
+    }, { capture: true })
     return {
       actions: { save: downloadText, newFromTemplate: id => openInMemory(null, id) },
       boot(shared) {
@@ -305,7 +314,8 @@ export function createLibraryController({ session, settings, saveSettings, lib }
 
   // Every file is sorted by content (R21): JSON with format 'capjs-library' is a backup
   // to merge; any other text becomes one creation; binary files are refused.
-  async function importFiles(files) {
+  // With `open`, the first program imported is opened.
+  async function importFiles(files, { open = false } = {}) {
     const texts = []
     for (const file of files) {
       try {
@@ -325,10 +335,14 @@ export function createLibraryController({ session, settings, saveSettings, lib }
       }
     }
     try {
-      if (texts.length) await importTextFiles(lib, texts)
-      await refresh()
+      const made = texts.length ? await importTextFiles(lib, texts) : []
+      if (open && made.length) await openCreation(made[0].id)
+      else await refresh()
     } catch (e) { report('Import failed', e) }
   }
+
+  // A file dropped on the editor is imported like one dropped on the sidebar, then opened at once.
+  installFileDrop($('editor'), files => importFiles(files, { open: true }), { capture: true })
 
   return {
     actions: { save, fork: forkCurrent, history: showHistory, newFromTemplate },

@@ -92,7 +92,7 @@ select, input[type="text"], input[type="number"] {
   transition: width 0.2s ease, border-color 0.2s;
 }
 #sidebar.collapsed { width: 0; border-right-color: transparent; }
-#sidebar.drop-target, #gallery.drop-target { outline: 3px dashed var(--accent); outline-offset: -3px; }
+#sidebar.drop-target, #gallery.drop-target, #editor.drop-target { outline: 3px dashed var(--accent); outline-offset: -3px; }
 .sidebar-inner {
   width: var(--sidebar-w);
   height: 100%;

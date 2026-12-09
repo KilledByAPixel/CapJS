@@ -13,10 +13,13 @@ export function captureTargets({ seconds, fps, speed }) {
 }
 
 // Frame delays in ms, in whole centiseconds, accumulated so the total stays exact
-// (30 fps gives 30, 40, 30, ...).
+// (30 fps gives 30, 40, 30, ...). Never under 20 ms: browsers show a frame of 10 ms
+// or less for 100 ms. So above 50 fps every frame is kept and the GIF plays at 50
+// (60 fps plays at 5/6 speed, as in the original CapJS).
+const GIF_MIN_DELAY_CS = 2
 export function gifDelays(fps, count) {
   const cs = k => Math.round(k * 100 / fps)
-  return Array.from({ length: count }, (_, k) => (cs(k + 1) - cs(k)) * 10)
+  return Array.from({ length: count }, (_, k) => Math.max(GIF_MIN_DELAY_CS, cs(k + 1) - cs(k)) * 10)
 }
 
 // Bytes of RGBA frame data the capture holds before encoding.

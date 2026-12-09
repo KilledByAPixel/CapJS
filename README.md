@@ -9,9 +9,9 @@ A browser live-code editor for dweets, shaders and canvas experiments. Write cod
 - Fixed-step time at 60 steps per second, with pause, single-step and a seek slider.
 - Library of creations with versions: Save, Fork, History, revert to the last saved version, recently deleted, and a gallery with search.
 - Share links that contain the code, plus Dwitter-style compress and minify with character, line and byte counts.
-- Capture to GIF (global palette, selectable dithering) or WebM, with size, length, fps, speed and aspect options, and a GIF preview with size warning.
+- Capture to GIF (global palette, selectable dithering) or WebM, with size, length, fps, speed and aspect options, and a GIF preview with size warning. With On change set to rebuild or do nothing, a capture carries on from where the running program is (after a warm-up, say); with restart it starts from time 0.
 - Custom image (drop on the canvas) available to dweets and as iChannel0 in Shadertoy; screenshot and fullscreen.
-- Export and Import of the whole library as one JSON file, and import of .txt, .js and .html programs.
+- Export and Import of the whole library as one JSON file, and import of .txt, .js and .html programs. A file dropped on the editor opens at once as a new creation.
 
 ## Keyboard shortcuts
 

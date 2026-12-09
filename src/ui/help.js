@@ -17,7 +17,7 @@ const GLOBALS = [
   ['Dweet', [
     'c: the 1920×1080 canvas, x: its 2D context, t: time in seconds',
     'S, C, T: sin, cos, tan. PI. R(r,g,b,a): an rgba color string',
-    'image: the custom image. DrawImage(img,x,y,sx,sy,angle). frame, time',
+    'image: the custom image. DrawImage(img,x,y,sx,sy,angle). frame, time. u: the program itself, as a function',
     'console.log output shows below the editor',
   ]],
   ['Shadertoy', [
@@ -57,7 +57,8 @@ export function createHelp({ templates, onTemplate }) {
     section('How it works', list([
       'Write code: the program runs live as you type.',
       'Save keeps versions of your creation (History lists them).',
-      'Capture makes a GIF or WebM of what is on the canvas.',
+      'Capture makes a GIF or WebM of what is on the canvas. With On change set to rebuild or do nothing it carries on from where the program is; with restart it starts over.',
+      'Drop a text file on the editor to open it as a new creation.',
     ])),
     section('Start from a template', el('div', { className: 'help-templates' }, templates.map(t => el('button', {
       textContent: t.name, title: `New ${t.name} creation`, dataset: { template: t.id },

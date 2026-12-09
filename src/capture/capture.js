@@ -1,7 +1,9 @@
-// Deterministic capture: a dedicated hidden runner steps the program at fixed
-// program time, each frame is composed at the capture size, then encoded as a
-// GIF (in gifWorker.js) or WebM. The live view is suspended meanwhile, so typing
-// or the live loop can't disturb the capture. Also the single-frame screenshot.
+// Deterministic capture: the program is stepped at fixed program time, each frame is
+// composed at the capture size, then encoded as a GIF (in gifWorker.js) or WebM.
+// With on-change set to restart, a dedicated hidden runner runs the program from the
+// beginning; with rebuild or nothing, the live runner carries on from where it is.
+// Either way the live loop is suspended meanwhile, so typing can't disturb the
+// capture. Also the single-frame screenshot.
 
 import { createRunner, CAPTURE_BUDGET_MS } from '../runner/runner.js'
 import { composeFrame } from './aspect.js'
@@ -53,40 +55,47 @@ export async function runCapture({ session, settings: capture, creationSettings,
   container.style.cssText = 'position:fixed;left:0;top:0;width:1px;height:1px;overflow:hidden;opacity:0;pointer-events:none;z-index:-1'
   document.body.append(container)
   let runner = null, raw = null
+  let live = null // {runner, start} when the capture continues the live program
+  let last = -1 // the last step run, counted from the capture's first
   const frames = []
   try {
-    runner = createRunner({
-      container, mode: session.concreteMode, runMode: session.runMode,
-      width: creationSettings.canvasWidth, height: creationSettings.canvasHeight, background,
-    })
-    if (session.image) runner.setImage(session.image) // kept and sent after the load
-    const loaded = await runner.load(code, session.loadOptions(runner.runMode))
-    if (loaded.error) throw refusal(loaded.error.message)
+    live = await session.beginLiveCapture()
+    abortIfNeeded(signal)
+    if (live) runner = live.runner
+    else {
+      runner = createRunner({
+        container, mode: session.concreteMode, runMode: session.runMode,
+        width: creationSettings.canvasWidth, height: creationSettings.canvasHeight, background,
+      })
+      if (session.image) runner.setImage(session.image) // kept and sent after the load
+      const loaded = await runner.load(code, session.loadOptions(runner.runMode))
+      if (loaded.error) throw refusal(loaded.error.message)
+    }
+    const first = live?.start ?? 0
 
     const canvas = document.createElement('canvas')
     canvas.width = width
     canvas.height = height
     const ctx = canvas.getContext('2d', { willReadFrequently: format === 'gif' })
     const targets = captureTargets({ seconds, fps, speed })
-    let last = -1 // the last step run
     for (let k = 0; k < targets.length; k++) {
       abortIfNeeded(signal)
       const steps = []
-      for (let i = last + 1; i <= targets[k]; i++) steps.push(i)
+      for (let i = last + 1; i <= targets[k]; i++) steps.push(first + i)
       if (steps.length) { // otherwise (speed < 1) the previous frame shows again
         const result = await runner.runFrames(steps, { grab: true, budgetMs: CAPTURE_BUDGET_MS })
+        last = targets[k]
         if (result.error) throw refusal(result.error.message)
         if (!result.bitmap) throw refusal('The program produced no frame to capture.')
         raw?.close()
         raw = result.bitmap
-        last = targets[k]
       }
       composeFrame(ctx, raw, { dstW: width, dstH: height, aspect, background })
       frames.push(format === 'gif' ? ctx.getImageData(0, 0, width, height).data : await createImageBitmap(canvas))
       onProgress?.({ phase: 'capture', fraction: (k + 1) / targets.length })
     }
     abortIfNeeded(signal) // cancelled during the last frame
-    runner.destroy() // free it before encoding
+    if (!live) runner.destroy() // free it before encoding
     raw?.close()
     raw = null
 
@@ -103,7 +112,8 @@ export async function runCapture({ session, settings: capture, creationSettings,
   } finally {
     for (const f of frames) f.close?.()
     raw?.close()
-    runner?.destroy()
+    if (live) session.endLiveCapture(live.start + last)
+    else runner?.destroy()
     container.remove()
     session.suspendLive(false)
   }

@@ -144,6 +144,9 @@ async function loadCanvas(msg) {
   canvas = document.createElement('canvas')
   canvas.id = 'c'
   canvas.style.cssText = 'display:block;width:100%;height:100%'
+  // The background is the canvas's own, as on Dwitter, so a CSS filter the program
+  // sets (c.style.filter='invert()') changes it too.
+  if (msg.background) canvas.style.background = msg.background
   document.body.append(canvas)
   runtime = createRuntime({ canvas, globalScope: window })
   if (image) await runtime.handle({ type: 'image', id: -1, bitmap: image })

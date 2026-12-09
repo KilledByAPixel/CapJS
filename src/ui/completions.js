@@ -46,7 +46,7 @@ const DWEET_GLOBALS = [
   { ...fn('R', '(r, g, b, a) → rgba string'), info: 'R(255,0,0) gives "rgba(255,0,0,1)"' },
   variable('t', 'time in seconds'), variable('c', 'the canvas (1920×1080)'), variable('x', 'the canvas 2D context'),
   variable('frame', 'frame number, from 1'), variable('time', 'time in seconds'), variable('PI', 'Math.PI', 'constant'),
-  variable('image', 'the custom image, when loaded'), fn('DrawImage', '(image, x, y, w, h, angle)', 'draws an image centered and rotated'),
+  variable('image', 'the custom image, when loaded'), variable('u', 'the program itself: function u(t)', 'function'), fn('DrawImage', '(image, x, y, w, h, angle)', 'draws an image centered and rotated'),
 ]
 
 const THREE_GLOBALS = [

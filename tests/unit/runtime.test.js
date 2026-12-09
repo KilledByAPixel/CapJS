@@ -3,7 +3,7 @@ import { test, expect, afterEach } from 'vitest'
 import { createRuntime } from '../../src/runner/runtime.js'
 const fakeCanvas = () => { const calls = []; const ctx = new Proxy({}, { get: (_, k) => (...a) => calls.push([k, ...a]) }); return { width: 1920, height: 1080, getContext: () => ctx, calls } }
 // The runtime runs user code on the real global scope; remove what it and the tests create.
-const RUNTIME_GLOBALS = ['c', 'x', 'S', 'C', 'T', 'R', 'PI', 'DrawImage', 'image', '__lg', 't', 'time', 'frame', 'k']
+const RUNTIME_GLOBALS = ['c', 'x', 'S', 'C', 'T', 'R', 'PI', 'DrawImage', 'image', '__lg', 't', 'time', 'frame', 'k', 'u']
 afterEach(() => { for (const k of RUNTIME_GLOBALS) delete globalThis[k] })
 const setup = async (code, opts = {}) => {
   const canvas = fakeCanvas(), scope = globalThis
@@ -50,4 +50,14 @@ test('a failed console.assert reports an error at the user line, once', async ()
   expect(r.error).toMatchObject({ message: 'Assertion failed: frame too small', line: 2 })
   const ok = await rt.handle({ type: 'frames', id: 3, frames: [5], budgetMs: 100, grab: false })
   expect(ok.error).toBeNull()
+})
+test('u is the program function, readable as source without the loop guard', async () => {
+  const { rt, scope } = await setup('k=typeof u+(u+"").length;for(i=2;i--;);u=0', { loopProtect: true })
+  const r = await rt.handle({ type: 'frames', id: 2, frames: [0, 1], budgetMs: 100, grab: false })
+  expect(r.error).toBeNull() // u=0 does not stick: step 1 still ran
+  expect(String(scope.k)).toMatch(/^function\d+$/)
+  await rt.handle({ type: 'setCode', id: 3, code: 'k=u+""' })
+  await rt.handle({ type: 'frames', id: 4, frames: [2], budgetMs: 100, grab: false })
+  expect(scope.k).toBe('function anonymous(t\n) {\nk=u+""\n}')
+  delete scope.i
 })

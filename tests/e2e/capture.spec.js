@@ -91,3 +91,23 @@ test('FPS is a typed number with no 50 fps note, kept after reload', async ({ pa
   await page.reload(); await page.waitForFunction(() => window.capjsDebug)
   await expect(page.locator('#cap-fps')).toHaveValue('12')
 })
+test('with on-change rebuild or nothing, a capture continues the running program', async ({ page }) => {
+  const typeCode = async code => { await page.click('#editor .cm-content'); await page.keyboard.press('Control+A'); await page.keyboard.insertText(code) }
+  await typeCode('x.fillStyle=frame==1?"#000":"#fff";x.fillRect(0,0,1920,1080)')
+  await expect.poll(() => page.evaluate(() => capjsDebug.session.state.step)).toBeGreaterThan(0)
+  await page.selectOption('#onchange-select', 'rebuild')
+  await expect.poll(() => page.evaluate(() => capjsDebug.session.state.step)).toBeGreaterThan(5)
+  await page.evaluate(() => capjsDebug.session.togglePause())
+  await page.waitForTimeout(300) // a step in flight lands
+  const step = await page.evaluate(() => capjsDebug.session.state.step)
+  await setCap(page, { width: 64, height: 36, seconds: 0.5, fps: 60 })
+  await page.click('#btn-capture')
+  await expect(page.locator('#gif-preview')).toBeVisible({ timeout: 30000 })
+  // The live program ran the 30 captured steps and goes on from there, never restarted.
+  expect(await page.evaluate(() => capjsDebug.session.state.step)).toBe(step + 30)
+  expect(await page.evaluate(() => capjsDebug.sampleFrame())).toBeLessThan(0.05)
+  const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#btn-gif-download')])
+  const gif = parseGif(new Uint8Array(fs.readFileSync(await dl.path())))
+  expect(gif.frames).toHaveLength(30)
+  expect(gif.frames.every(f => f.delayCs === 2)).toBe(true) // 60 fps: never the 10 ms browsers stretch to 100
+})
