@@ -172,6 +172,27 @@ export function createRuntime({ canvas, globalScope, now = () => performance.now
     ctx.drawImage(copy, 0, 0)
   }
 
+  // The picture as the page shows it. A CSS filter the program put on the canvas
+  // (c.style.filter='invert()', page mode only) is part of it, and so is the canvas's
+  // background, which the filter changes too.
+  function snapshot() {
+    const filter = canvas.style?.filter
+    if (!filter || filter === 'none') return createImageBitmap(canvas)
+    const flat = new OffscreenCanvas(canvas.width, canvas.height)
+    const flatCtx = flat.getContext('2d')
+    const color = canvas.style.backgroundColor
+    if (color) {
+      flatCtx.fillStyle = color
+      flatCtx.fillRect(0, 0, flat.width, flat.height)
+    }
+    flatCtx.drawImage(canvas, 0, 0)
+    const out = new OffscreenCanvas(canvas.width, canvas.height)
+    const outCtx = out.getContext('2d')
+    outCtx.filter = filter
+    outCtx.drawImage(flat, 0, 0)
+    return createImageBitmap(out)
+  }
+
   // --- Requests ---
 
   const handlers = {
@@ -238,11 +259,11 @@ export function createRuntime({ canvas, globalScope, now = () => performance.now
         }
         deadline = Infinity
       }
-      return msg.grab ? { error, bitmap: await createImageBitmap(canvas) } : { error }
+      return msg.grab ? { error, bitmap: await snapshot() } : { error }
     },
 
     async grab() {
-      return { bitmap: await createImageBitmap(canvas) }
+      return { bitmap: await snapshot() }
     },
 
     async image(msg) {

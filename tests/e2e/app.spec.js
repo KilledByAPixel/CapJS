@@ -293,6 +293,14 @@ test('a CSS filter set by the program applies to the canvas background too', asy
   }, png)
   expect(left).toBeGreaterThan(200)
   expect(right).toBeLessThan(50)
+  // Captures, screenshots and thumbnails get the same picture: the grabbed frame is filtered too.
+  const grabbed = await page.evaluate(async () => {
+    const bitmap = await capjsDebug.session.getRunner().grab()
+    const g = new OffscreenCanvas(bitmap.width, bitmap.height).getContext('2d')
+    g.drawImage(bitmap, 0, 0)
+    return [480, 1440].map(px => [...g.getImageData(px, 540, 1, 1).data])
+  })
+  expect(grabbed).toEqual([[255, 255, 255, 255], [0, 0, 0, 255]])
 })
 test('u is the program function in a dweet', async ({ page }) => {
   await typeCode(page, 'typeof u=="function"&&(u+"").includes("fillRect")&&x.fillRect(0,0,1920,1080)')
