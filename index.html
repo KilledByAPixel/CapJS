@@ -109,6 +109,13 @@
               <input id="cap-width" type="number" min="1" max="8192" value="960" title="Capture width in pixels">
               ×
               <input id="cap-height" type="number" min="1" max="8192" value="540" title="Capture height in pixels">
+              <select id="cap-size-preset" title="Common capture sizes. Shows custom when the size typed is not one of them">
+                <option value="1920x1080">1920×1080</option>
+                <option value="960x540">960×540</option>
+                <option value="480x270">480×270</option>
+                <option value="240x135">240×135</option>
+                <option value="custom">custom</option>
+              </select>
             </span>
             <span>Seconds</span>
             <input id="cap-seconds" type="number" min="0.1" max="600" step="0.5" value="2" title="Length of the capture in seconds">

@@ -111,3 +111,23 @@ test('with on-change rebuild or nothing, a capture continues the running program
   expect(gif.frames).toHaveLength(30)
   expect(gif.frames.every(f => f.delayCs === 2)).toBe(true) // 60 fps: never the 10 ms browsers stretch to 100
 })
+test('the size list sets common sizes and shows custom for any other', async ({ page }) => {
+  const preset = page.locator('#cap-size-preset')
+  const size = () => page.evaluate(() => { const c = JSON.parse(localStorage.getItem('capjs.settings')).capture; return [c.width, c.height] })
+  await expect(preset).toHaveValue('960x540') // the default size
+  await preset.selectOption('480x270')
+  await expect(page.locator('#cap-width')).toHaveValue('480')
+  await expect(page.locator('#cap-height')).toHaveValue('270')
+  expect(await size()).toEqual([480, 270])
+  await page.locator('#cap-width').fill('500')
+  await expect(preset).toHaveValue('custom')
+  await page.locator('#cap-width').fill('1920'); await page.locator('#cap-height').fill('1080')
+  await expect(preset).toHaveValue('1920x1080')
+  await page.locator('#cap-height').fill('1000')
+  await preset.selectOption('240x135')
+  expect(await size()).toEqual([240, 135])
+  await page.reload(); await page.waitForFunction(() => window.capjsDebug)
+  await expect(preset).toHaveValue('240x135')
+  await preset.selectOption('custom') // changes nothing: the fields keep their size
+  expect(await size()).toEqual([240, 135])
+})

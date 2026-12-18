@@ -1,4 +1,4 @@
-// Capture panel: format, size, seconds, fps, dither, speed and the Capture button
+// Capture panel: format, size (typed, or picked from common sizes), seconds, fps, dither, speed and the Capture button
 // (which cancels while a capture runs), plus the screenshot button. Settings live in
 // settings.capture and persist. A GIF opens in the preview; WebM and PNG download.
 
@@ -16,7 +16,7 @@ const NUMBERS = { // id suffix -> [settings key, min, max, integer]
 export function createCapturePanel({ session, settings, saveSettings, transport, preview }) {
   const $ = id => document.getElementById(id)
   const cap = settings.capture
-  const format = $('cap-format'), dither = $('cap-dither')
+  const format = $('cap-format'), dither = $('cap-dither'), sizePreset = $('cap-size-preset')
   const button = $('btn-capture'), progress = $('capture-progress'), message = $('capture-message')
   const buttonLabel = button.textContent
   const numbers = Object.entries(NUMBERS).map(([id, spec]) => [$('cap-' + id), ...spec])
@@ -25,8 +25,11 @@ export function createCapturePanel({ session, settings, saveSettings, transport,
   dither.value = cap.dither
   for (const [input, key] of numbers) input.value = cap[key]
 
+  // The size list shows the common size that is set, or custom for any other.
   function showHints() {
     for (const el of document.querySelectorAll('.cap-dither-row')) el.hidden = cap.format !== 'gif'
+    const size = `${cap.width}x${cap.height}`
+    sizePreset.value = [...sizePreset.options].some(o => o.value === size) ? size : 'custom'
   }
   showHints()
   session.setSpeed(cap.speed) // speed drives live playback as well as captures
@@ -45,6 +48,14 @@ export function createCapturePanel({ session, settings, saveSettings, transport,
     showHints()
   }
   for (const el of [format, dither]) el.addEventListener('change', () => read())
+  // Picking a common size types it into the fields; picking custom goes to them.
+  sizePreset.addEventListener('change', () => {
+    const [width, height] = sizePreset.value.split('x')
+    if (!height) return $('cap-width').select()
+    $('cap-width').value = width
+    $('cap-height').value = height
+    read()
+  })
   for (const [input] of numbers) {
     input.addEventListener('input', () => read())
     input.addEventListener('change', () => read({ revert: true }))
