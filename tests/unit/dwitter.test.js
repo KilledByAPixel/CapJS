@@ -83,4 +83,33 @@ test('uncompress reads a /u\\D*/g dweet, which packs up to three characters into
   expect(isCompressed(dweet)).toBe(true)
   expect(out.startsWith('for(i=')).toBe(true)
   expect(() => new Function('t', out)).not.toThrow()
+
+  // Compress makes the same dweet from the code as typed: 203 characters, too long for the
+  // standard packing (194), fit by packing 3 into 1 where a character is followed by two hex digits.
+  const typed = out.replace(/(\d)E(\d)/g, '$1e$2')
+  expect(typed).toContain('i=4e4')
+  expect(typed).toHaveLength(203)
+  expect(compress(typed)).toBe(dweet)
+  expect(countChars(dweet)).toBe(140)
+})
+test('compress keeps the standard packing unless only the denser one fits a dweet', () => {
+  const standard = c => c.endsWith("`.replace(/u../g,'')))")
+  const long = n => 'x.fillRect(960,540,t*100,s="1e3");'.repeat(9).slice(0, n)
+  // 194 characters fit as they are: number literals stay as typed
+  expect(standard(compress(long(194)))).toBe(true)
+  expect(countChars(compress(long(194)))).toBe(140)
+  expect(uncompress(compress(prog + ';a=.1e3'))).toBe(prog + ';a=.1e3')
+  // longer: the denser packing, when it gets under 140
+  const dense = compress(long(210))
+  expect(standard(dense)).toBe(false)
+  expect(countChars(dense)).toBeLessThanOrEqual(140)
+  expect(uncompress(dense)).toBe(long(210))
+  // number literals are upper-cased for it (the same values); strings are not
+  const numbers = compress('a=1e3+2.5e-3+0xff+.5e9;s="1e3 0xff";' + long(164))
+  expect(uncompress(numbers)).toBe('a=1E3+2.5E-3+0xFF+.5E9;s="1e3 0xff";' + long(164))
+  // far too long for either, or holding a character it can't pack (160 to 255): standard, as typed
+  expect(standard(compress(long(300)))).toBe(true)
+  const accented = 'a=1e3;s="é";' + long(190)
+  expect(standard(compress(accented))).toBe(true)
+  expect(uncompress(compress(accented))).toBe(accented)
 })
