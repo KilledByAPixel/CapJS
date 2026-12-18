@@ -55,3 +55,32 @@ test('compress leaves already-compressed code alone', () => {
   expect(compress(once)).toBe(once)
   expect(compress('// note\n' + once)).toBe('// note\n' + once)
 })
+
+// Dweets pack their text in several ways; each wrapper names its own regex and replacement.
+test('uncompress follows the wrapper\'s own regex and replacement, whatever the packing', () => {
+  const code = 'for(i=9;i--;)x.fillRect(i*99,t*60,50,50)' // even length
+  const pairs = code.match(/../g).map(p => [p.charCodeAt(0), p.charCodeAt(1)])
+  const bmp = pairs.map(([a, b]) => String.fromCharCode(a << 8 | b)).join('') // %uAABB -> %AA%BB
+  const astral = pairs.map(([a, b]) => String.fromCharCode(0xD800 | a, 0xDC00 | b)).join('') // %uD8AA%uDCBB -> %AA%BB
+  const wrappers = [
+    'eval(unescape(escape`' + bmp + '`.replace(/u(..)/g,"$1%")))',
+    "eval(unescape(escape`" + bmp + "`.replace(/u([^D].)/g,'$1%')))",
+    'eval(unescape(escape`' + astral + "`.replace(/uD./g,'')))",
+    'eval(unescape(escape`' + astral + '`.replace(/uD./g,``)))',
+    'eval(unescape(escape("' + astral + '").replace(/uD./g,"")))', // escape("…") with parentheses
+    "eval(unescape(escape`" + astral.slice(0, -1) + '\\u' + astral.charCodeAt(astral.length - 1).toString(16).toUpperCase() + "`.replace(/uD./g,'')))", // a lone surrogate written as \uXXXX
+  ]
+  for (const w of wrappers) {
+    expect(isCompressed(w), w).toBe(true)
+    expect(uncompress(w), w).toBe(code)
+    expect(compress(w)).toBe(w) // already compressed: left alone
+  }
+  expect(isCompressed('eval(unescape(escape`ab`.replace(/u(/g,"")))')).toBe(false) // an invalid regex
+})
+test('uncompress reads a /u\\D*/g dweet, which packs up to three characters into one', () => {
+  const dweet = 'eval(unescape(escape`򩡯򬠨򪐽㓤򞱩򛐭򞱸򛡦򪑬򫁒򩑣򭀨򦀫㥠򛁙򛀸򛀸򛁸򛡦򪑬򫁓򭁹򫁥򟑒򚁦⨞򜰬򩠪ㅐ򛀭򩰪򩠪򜠩򚐩򩡯򬠨򦀽򪐥㉀򚠸ⶖ򜀬򦐽򪐯㉀򟀼򜰬򩠽򛐨򩰽򚀨򦐭򞐩򚠨ㄇ򜠭򦐩򚠪򛠵򚠴򛑘򚡘򚐪򚠮򝐩򛱧򛁫򟐶򞱫򛐭򞰩򩠫򟑫⪐򜀯򚀨򦀭򤰨򨐽򭀯򝀫򪰩򚠶򜀩򚠪򜠫򚁙ⵔ򜀫򠰨򨐩⩆򜀩򚠪򜠯򜠩`.replace(/u\\D*/g,\'\')))'
+  const out = uncompress(dweet)
+  expect(isCompressed(dweet)).toBe(true)
+  expect(out.startsWith('for(i=')).toBe(true)
+  expect(() => new Function('t', out)).not.toThrow()
+})

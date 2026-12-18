@@ -2,7 +2,27 @@
 
 import { mask } from './mask.js'
 
-const WRAPPER = /eval\(unescape\(escape`([^`]*)`\.replace\(\/u\.\.\/g,(''|"")\)\)\)/
+// A compressed dweet: eval(unescape(escape`…`.replace(/u../g,''))). Dweets pack their text
+// in several ways, each with its own regex and replacement (/u../g and '', /u(..)/g and
+// '$1%', /uD./g, /u\D*/g, …), and some write escape("…") with parentheses.
+// Groups: the packed text (1-4, by quoting), the regex and its flags (5, 6), the replacement (7-9).
+const WRAPPER = /eval\(unescape\(escape(?:`([^`]*)`|\((?:`([^`]*)`|"([^"]*)"|'([^']*)')\))\.replace\(\/((?:[^\/\\\n]|\\.)+)\/([a-z]*),\s*(?:'([^'\\\n]*)'|"([^"\\\n]*)"|`([^`\\\n]*)`)\)\)\)/
+
+// The match and the text it unpacks to, found by doing what the wrapper does, minus the eval.
+// Null when the code holds no wrapper (or one whose regex is invalid).
+function unpack(code) {
+  const match = WRAPPER.exec(code)
+  if (!match) return null
+  // A character the dweet wrote as \uXXXX (a lone surrogate, usually) counts as that character.
+  const packed = (match[1] ?? match[2] ?? match[3] ?? match[4])
+    .replace(/\\u([0-9a-f]{4})/gi, (_, hex) => String.fromCharCode(parseInt(hex, 16)))
+  const replacement = match[7] ?? match[8] ?? match[9]
+  try {
+    return { match, text: unescape(escape(packed).replace(new RegExp(match[5], match[6]), replacement)) }
+  } catch {
+    return null
+  }
+}
 
 // Already-compressed code is returned unchanged, so pressing Compress twice does nothing.
 export function compress(code) {
@@ -18,17 +38,14 @@ export function compress(code) {
 }
 
 export function uncompress(code) {
-  const match = WRAPPER.exec(code)
-  if (!match) return code
-  let decoded = ''
-  // iterate UTF-16 code units, not code points
-  for (let i = 0; i < match[1].length; i++)
-    decoded += String.fromCharCode(match[1].charCodeAt(i) & 0xFF)
-  return code.slice(0, match.index) + decoded + code.slice(match.index + match[0].length)
+  const unpacked = unpack(code)
+  if (!unpacked) return code
+  const { match, text } = unpacked
+  return code.slice(0, match.index) + text + code.slice(match.index + match[0].length)
 }
 
 export function isCompressed(code) {
-  return WRAPPER.test(code)
+  return !!unpack(code)
 }
 
 export function minify(code) {
