@@ -8,7 +8,7 @@ A browser live-code editor for dweets, shaders and canvas experiments. Write cod
 - Modes: auto-detect, dweet, js, html, three.js, shadertoy and littlejs. Dweet, three.js and Shadertoy code can run in a worker so an infinite loop cannot freeze the editor; html, js and littlejs run on the page, where a loop buster stops runaway loops. For very slow programs, untick Loop protect under the editor; it turns back on whenever another creation opens.
 - Fixed-step time at 60 steps per second, with pause, single-step and a seek slider.
 - Library of creations with versions: Save, Fork, History, revert to the last saved version, recently deleted, and a gallery with search.
-- Share links that contain the code, plus Dwitter-style compress and minify with character, line and byte counts. Compress packs 2 characters of code per character, or 3 into 1 where it can, whichever comes out smaller.
+- Share links that contain the code, plus Dwitter-style compress and minify with character, line and byte counts. Compress packs 2 characters of code per character, and for code too long for that (over 194) packs 3 into 1 where it can.
 - Capture to GIF (global palette, selectable dithering) or WebM, with size, length, fps, speed and aspect options, and a GIF preview with size warning. With On change set to rebuild or do nothing, a capture carries on from where the running program is (after a warm-up, say); with restart it starts from time 0.
 - Custom image (drop on the canvas) available to dweets and as iChannel0 in Shadertoy; screenshot and fullscreen.
 - Export and Import of the whole library as one JSON file, and import of .txt, .js and .html programs. A file dropped on the editor opens at once as a new creation.

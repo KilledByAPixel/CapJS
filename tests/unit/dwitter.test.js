@@ -3,12 +3,10 @@ import { compress, uncompress, isCompressed, minify, beautify, countChars, count
 const prog = 'c.width|=0\nfor(i=1e3;i--;)\nx.fillRect(960+900*S(i*2),540+500*C(t*PI/2+i*3),29,29)'
 
 test('compress round-trips (odd length is padded with ;)', () => {
-  const plain = 'c.width|=a\nfor(i=n;i--;)\nx.fillRect(w+h*S(i*b),y+h*C(t*PI/b+i*d),z,z)' // no hex digit pairs to pack tighter
-  const c = compress(plain)
+  const c = compress(prog)
   expect(c.startsWith('eval(unescape(escape`')).toBe(true)
-  expect(c.endsWith("`.replace(/u../g,'')))")).toBe(true)
-  expect(countChars(c)).toBe((plain.length + 1) / 2 + 43)
-  expect(uncompress(c)).toBe(plain + ';')
+  expect(countChars(c)).toBe(84)
+  expect(uncompress(c)).toBe(prog + ';')
   expect(uncompress(compress('ab;c'))).toBe('ab;c')
   expect(uncompress(compress('abc'))).toBe('abc;')
 })
@@ -94,26 +92,23 @@ test('uncompress reads a /u\\D*/g dweet, which packs up to three characters into
   expect(compress(typed)).toBe(dweet)
   expect(countChars(dweet)).toBe(140)
 })
-test('compress uses whichever packing has fewer characters', () => {
+test('compress keeps the standard packing unless only the denser one fits a dweet', () => {
   const standard = c => c.endsWith("`.replace(/u../g,'')))")
   const long = n => 'x.fillRect(960,540,t*100,s="1e3");'.repeat(9).slice(0, n)
-  // The denser packing wins whenever it is smaller, under the dweet limit too
-  const c = compress(prog)
-  expect(standard(c)).toBe(false)
-  expect(countChars(c)).toBe(82) // 84 with the standard packing
-  expect(uncompress(c)).toBe(prog.replace('1e3', '1E3'))
+  // 194 characters fit as they are: number literals stay as typed
+  expect(standard(compress(long(194)))).toBe(true)
+  expect(countChars(compress(long(194)))).toBe(140)
+  expect(uncompress(compress(prog + ';a=.1e3'))).toBe(prog + ';a=.1e3')
+  // longer: the denser packing, when it gets under 140
   const dense = compress(long(210))
   expect(standard(dense)).toBe(false)
   expect(countChars(dense)).toBeLessThanOrEqual(140)
   expect(uncompress(dense)).toBe(long(210))
-  expect(countChars(compress(long(300)))).toBeLessThan(300 / 2 + 43) // and over the limit, to show how far there is to go
   // number literals are upper-cased for it (the same values); strings are not
   const numbers = compress('a=1e3+2.5e-3+0xff+.5e9;s="1e3 0xff";' + long(164))
   expect(uncompress(numbers)).toBe('a=1E3+2.5E-3+0xFF+.5E9;s="1e3 0xff";' + long(164))
-  // no smaller (too few hex pairs to pay for the longer regex): standard, code as typed
-  expect(uncompress(compress('a=1e3;b=x+y+z'))).toBe('a=1e3;b=x+y+z;')
-  expect(standard(compress('a=1e3;b=x+y+z'))).toBe(true)
-  // a character it can't pack (160 to 255): standard, code as typed
+  // far too long for either, or holding a character it can't pack (160 to 255): standard, as typed
+  expect(standard(compress(long(300)))).toBe(true)
   const accented = 'a=1e3;s="é";' + long(190)
   expect(standard(compress(accented))).toBe(true)
   expect(uncompress(compress(accented))).toBe(accented)
