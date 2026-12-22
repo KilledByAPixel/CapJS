@@ -92,7 +92,7 @@ test('uncompress reads a /u\\D*/g dweet, which packs up to three characters into
   expect(compress(typed)).toBe(dweet)
   expect(countChars(dweet)).toBe(140)
 })
-test('compress keeps the standard packing unless only the denser one fits a dweet', () => {
+test('compress keeps the standard packing when it fits a dweet; longer code gets the smaller of the two', () => {
   const standard = c => c.endsWith("`.replace(/u../g,'')))")
   const long = n => 'x.fillRect(960,540,t*100,s="1e3");'.repeat(9).slice(0, n)
   // 194 characters fit as they are: number literals stay as typed
@@ -107,8 +107,15 @@ test('compress keeps the standard packing unless only the denser one fits a dwee
   // number literals are upper-cased for it (the same values); strings are not
   const numbers = compress('a=1e3+2.5e-3+0xff+.5e9;s="1e3 0xff";' + long(164))
   expect(uncompress(numbers)).toBe('a=1E3+2.5E-3+0xFF+.5E9;s="1e3 0xff";' + long(164))
-  // far too long for either, or holding a character it can't pack (160 to 255): standard, as typed
-  expect(standard(compress(long(300)))).toBe(true)
+  // too long for either: still the smaller one, to show how far there is to go
+  expect(standard(compress(long(300)))).toBe(false)
+  expect(countChars(compress(long(300)))).toBeLessThan(300 / 2 + 43)
+  expect(countChars(compress(long(300)))).toBeGreaterThan(140)
+  // too long, and the denser packing is no smaller: standard, as typed
+  const wordy = 'x.fillStyle=R(r,g,b);'.repeat(10) + 'a=.1e3'
+  expect(standard(compress(wordy))).toBe(true)
+  expect(uncompress(compress(wordy))).toBe(wordy)
+  // holding a character the denser packing can't take (160 to 255): standard, as typed
   const accented = 'a=1e3;s="é";' + long(190)
   expect(standard(compress(accented))).toBe(true)
   expect(uncompress(compress(accented))).toBe(accented)

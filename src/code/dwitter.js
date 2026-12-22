@@ -99,8 +99,9 @@ function upperCaseNumbers(code) {
 }
 
 // Already-compressed code is returned unchanged, so pressing Compress twice does nothing.
-// Code that fits a dweet with the standard packing gets it. Longer code gets the denser
-// packing, with its number literals upper-cased, when that is what makes it fit.
+// Code that fits a dweet with the standard packing gets it, as typed. Longer code gets
+// whichever packing is smaller, fit or not, so the count shows how far there is to go:
+// the denser one upper-cases number literals.
 export function compress(code) {
   if (isCompressed(code)) return code
   const standard = packPairs(packable(code))
@@ -108,8 +109,8 @@ export function compress(code) {
   const text = packable(upperCaseNumbers(code))
   const dense = packTriples(text)
   // Checked by unpacking: the text must come back as it went in (but for a final ";").
-  const fits = dense && countChars(dense) <= DWEET_LIMIT && [text, text + ';'].includes(uncompress(dense))
-  return fits ? dense : standard
+  const smaller = dense && countChars(dense) < countChars(standard) && [text, text + ';'].includes(uncompress(dense))
+  return smaller ? dense : standard
 }
 
 export function uncompress(code) {
