@@ -24,8 +24,6 @@ function unpack(code) {
   }
 }
 
-export const DWEET_LIMIT = 140 // characters Dwitter accepts
-
 // Characters above 255 can't be packed: they are written as \uXXXX escapes.
 function packable(code) {
   let text = ''
@@ -44,11 +42,13 @@ function packPairs(text) {
   return 'eval(unescape(escape`' + packed + "`.replace(/u../g,'')))"
 }
 
-// The denser packing, for code too long for the standard one. Its regex, /u\D*/g, removes
-// "u" and the non-digits after it, which reads two kinds of character:
+// The denser packing. Its regex, /u\D*/g, removes "u" and the non-digits after it, which
+// reads more out of a character than the standard one does:
 //   a pair    %uDAaa%uDCbb -> %aa%bb   two characters of code, as above
 //   a triple  %uaaXY       -> %aaXY    a character, then the hex digits X and Y as they are
-// So a character followed by two of 0-9 A-F (as in 960 or *1E) takes one character, not 1.5.
+//   a half    %uDAAd       -> %d       "%" and a digit, in either half of a pair
+// So a character followed by two of 0-9 A-F (960, *1E) takes one character, not 1.5, and
+// a "%" with the digit after it (i%2) takes half of one, not a whole.
 // Each escaped character must start with a digit, or \D* would eat it too: that rules out
 // code with characters from 160 to 255. Returns null when the code can't be packed this way.
 const TRIPLE_TAIL = /^[0-9A-F]{2}$/
@@ -62,24 +62,34 @@ function tripleAt(text, i) {
   return FRAGILE.test(ch) || ch.normalize('NFC') !== ch ? null : ch
 }
 
-function packTriples(text) {
+const isDigit = ch => ch >= '0' && ch <= '9'
+// How many characters of text half a pair can take at i: one, or "%" and its digit.
+const halfSizes = (text, i) => text[i] === '%' && isDigit(text[i + 1] ?? '') ? [2, 1] : [1]
+// The code unit for a half: base is 0xDA00 (first half) or 0xDC00 (second).
+const half = (text, i, size, base) => base | (size === 2 ? 0xA0 | text[i + 1] : text.charCodeAt(i))
+
+function packDense(text) {
   if (/[^\0-\x9f]/.test(text)) return null
   const n = text.length
-  // cost[i]: the fewest characters that pack text from i on. A last character left alone is
-  // padded with ";", which costs a little more so that an exact fit wins a tie.
+  // cost[i]: the fewest characters that pack text from i on, and step[i] how: [3] for a
+  // triple, or the sizes of a pair's two halves. A last half left empty is padded with ";",
+  // which costs a little more so that an exact fit wins a tie.
   const PAD = 1.001
-  const cost = new Array(n + 4).fill(0), step = new Array(n).fill(2)
+  const cost = new Array(n + 1).fill(Infinity), step = new Array(n)
+  cost[n] = 0
+  const take = (i, total, how) => { if (total < cost[i]) { cost[i] = total; step[i] = how } }
   for (let i = n - 1; i >= 0; i--) {
-    cost[i] = i === n - 1 ? PAD : 1 + cost[i + 2]
-    if (tripleAt(text, i) && 1 + cost[i + 3] < cost[i]) {
-      cost[i] = 1 + cost[i + 3]
-      step[i] = 3
+    for (const a of halfSizes(text, i)) {
+      if (i + a === n) take(i, PAD, [a, 0])
+      else for (const b of halfSizes(text, i + a)) take(i, 1 + cost[i + a + b], [a, b])
     }
+    if (tripleAt(text, i)) take(i, 1 + cost[i + 3], [3])
   }
   let packed = ''
-  for (let i = 0; i < n; i += step[i]) {
-    packed += step[i] === 3 ? tripleAt(text, i)
-      : String.fromCharCode(0xDA00 | text.charCodeAt(i), 0xDC00 | (i + 1 < n ? text.charCodeAt(i + 1) : 59))
+  for (let i = 0; i < n; i += step[i][0] + (step[i][1] ?? 0)) {
+    const [a, b] = step[i]
+    packed += a === 3 ? tripleAt(text, i)
+      : String.fromCharCode(half(text, i, a, 0xDA00), b ? half(text, i + a, b, 0xDC00) : 0xDC00 | 59)
   }
   return 'eval(unescape(escape`' + packed + "`.replace(/u\\D*/g,'')))"
 }
@@ -99,15 +109,14 @@ function upperCaseNumbers(code) {
 }
 
 // Already-compressed code is returned unchanged, so pressing Compress twice does nothing.
-// Code that fits a dweet with the standard packing gets it, as typed. Longer code gets
-// whichever packing is smaller, fit or not, so the count shows how far there is to go:
-// the denser one upper-cases number literals.
+// The result is the smallest there is: the denser packing, with number literals
+// upper-cased, whenever it has fewer characters than the standard one. When it saves
+// nothing, the standard packing is used and the code stays as typed.
 export function compress(code) {
   if (isCompressed(code)) return code
   const standard = packPairs(packable(code))
-  if (countChars(standard) <= DWEET_LIMIT) return standard
   const text = packable(upperCaseNumbers(code))
-  const dense = packTriples(text)
+  const dense = packDense(text)
   // Checked by unpacking: the text must come back as it went in (but for a final ";").
   const smaller = dense && countChars(dense) < countChars(standard) && [text, text + ';'].includes(uncompress(dense))
   return smaller ? dense : standard

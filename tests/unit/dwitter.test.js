@@ -3,10 +3,12 @@ import { compress, uncompress, isCompressed, minify, beautify, countChars, count
 const prog = 'c.width|=0\nfor(i=1e3;i--;)\nx.fillRect(960+900*S(i*2),540+500*C(t*PI/2+i*3),29,29)'
 
 test('compress round-trips (odd length is padded with ;)', () => {
-  const c = compress(prog)
+  const plain = 'c.width|=a\nfor(i=n;i--;)\nx.fillRect(w+h*S(i*b),y+h*C(t*PI/b+i*d),z,z)' // nothing the denser packing can use
+  const c = compress(plain)
   expect(c.startsWith('eval(unescape(escape`')).toBe(true)
-  expect(countChars(c)).toBe(84)
-  expect(uncompress(c)).toBe(prog + ';')
+  expect(c.endsWith("`.replace(/u../g,'')))")).toBe(true)
+  expect(countChars(c)).toBe((plain.length + 1) / 2 + 43)
+  expect(uncompress(c)).toBe(plain + ';')
   expect(uncompress(compress('ab;c'))).toBe('ab;c')
   expect(uncompress(compress('abc'))).toBe('abc;')
 })
@@ -89,34 +91,50 @@ test('uncompress reads a /u\\D*/g dweet, which packs up to three characters into
   const typed = out.replace(/(\d)E(\d)/g, '$1e$2')
   expect(typed).toContain('i=4e4')
   expect(typed).toHaveLength(203)
-  expect(compress(typed)).toBe(dweet)
+  const ours = compress(typed)
+  expect(countChars(ours)).toBe(140)
   expect(countChars(dweet)).toBe(140)
+  expect(uncompress(ours)).toBe(out)
+  expect(ours.endsWith("`.replace(/u\\D*/g,'')))")).toBe(true)
 })
-test('compress keeps the standard packing when it fits a dweet; longer code gets the smaller of the two', () => {
+test('compress gives the smallest result: the denser packing whenever it has fewer characters', () => {
   const standard = c => c.endsWith("`.replace(/u../g,'')))")
   const long = n => 'x.fillRect(960,540,t*100,s="1e3");'.repeat(9).slice(0, n)
-  // 194 characters fit as they are: number literals stay as typed
-  expect(standard(compress(long(194)))).toBe(true)
-  expect(countChars(compress(long(194)))).toBe(140)
-  expect(uncompress(compress(prog + ';a=.1e3'))).toBe(prog + ';a=.1e3')
-  // longer: the denser packing, when it gets under 140
+  // smaller at any length, short code included
+  const c = compress(prog)
+  expect(standard(c)).toBe(false)
+  expect(countChars(c)).toBe(82) // 84 with the standard packing
+  expect(uncompress(c)).toBe(prog.replace('1e3', '1E3'))
   const dense = compress(long(210))
   expect(standard(dense)).toBe(false)
   expect(countChars(dense)).toBeLessThanOrEqual(140)
   expect(uncompress(dense)).toBe(long(210))
+  expect(countChars(compress(long(300)))).toBeLessThan(300 / 2 + 43) // and when nothing fits a dweet
   // number literals are upper-cased for it (the same values); strings are not
   const numbers = compress('a=1e3+2.5e-3+0xff+.5e9;s="1e3 0xff";' + long(164))
   expect(uncompress(numbers)).toBe('a=1E3+2.5E-3+0xFF+.5E9;s="1e3 0xff";' + long(164))
-  // too long for either: still the smaller one, to show how far there is to go
-  expect(standard(compress(long(300)))).toBe(false)
-  expect(countChars(compress(long(300)))).toBeLessThan(300 / 2 + 43)
-  expect(countChars(compress(long(300)))).toBeGreaterThan(140)
-  // too long, and the denser packing is no smaller: standard, as typed
-  const wordy = 'x.fillStyle=R(r,g,b);'.repeat(10) + 'a=.1e3'
-  expect(standard(compress(wordy))).toBe(true)
-  expect(uncompress(compress(wordy))).toBe(wordy)
-  // holding a character the denser packing can't take (160 to 255): standard, as typed
+  // no smaller (too little to pay for the longer regex): standard, code as typed
+  expect(standard(compress('a=1e3;b=x+y+z'))).toBe(true)
+  expect(uncompress(compress('a=1e3;b=x+y+z'))).toBe('a=1e3;b=x+y+z;')
+  // a character it can't pack (160 to 255): standard, code as typed
   const accented = 'a=1e3;s="é";' + long(190)
   expect(standard(compress(accented))).toBe(true)
   expect(uncompress(compress(accented))).toBe(accented)
+})
+test('the denser packing fits "%" and the digit after it into half a character', () => {
+  // no two hex digits in a row anywhere: only the modulos can make it smaller
+  const code = 'for(i=n;i--;)x.fillRect(i%3*w,i%2*h,t%9+a,i%5+b),x.rotate(i%7-t%4)'
+  const c = compress(code)
+  expect(c.endsWith("`.replace(/u\\D*/g,'')))")).toBe(true)
+  expect(uncompress(c)).toBe(code)
+  expect((0, eval)(c.slice(5, -1))).toBe(code) // what the dweet's own wrapper produces
+  // 66 characters of code in 30: six of them carry "%" and its digit as well as another character
+  expect(countChars(c)).toBe(30 + 44)
+  expect(countChars(c)).toBeLessThan(code.length / 2 + 43)
+  // "%" before a longer number, at the very end, and next to a hex triple
+  for (const edge of ['a=i%240*x+y+z+w%3', 'x.fillRect(i%16*60,0,t%9,i%2)', 'a=b%7']) {
+    const packed = compress(edge + ';' + code)
+    expect(uncompress(packed).replace(/;$/, '')).toBe(edge + ';' + code)
+    expect((0, eval)(packed.slice(5, -1))).toBe(uncompress(packed))
+  }
 })
