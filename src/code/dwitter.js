@@ -24,8 +24,6 @@ function unpack(code) {
   }
 }
 
-export const DWEET_LIMIT = 140 // characters Dwitter accepts
-
 // Characters above 255 can't be packed: they are written as \uXXXX escapes.
 function packable(code) {
   let text = ''
@@ -44,13 +42,14 @@ function packPairs(text) {
   return 'eval(unescape(escape`' + packed + "`.replace(/u../g,'')))"
 }
 
-// The denser packing, for code too long for the standard one. Its regex, /u\D*/g, removes
-// "u" and the non-digits after it, which reads two kinds of character:
+// The denser packing. Its regex, /u\D*/g, removes "u" and the non-digits after it,
+// which reads two kinds of character:
 //   a pair    %uDAaa%uDCbb -> %aa%bb   two characters of code, as above
 //   a triple  %uaaXY       -> %aaXY    a character, then the hex digits X and Y as they are
 // So a character followed by two of 0-9 A-F (as in 960 or *1E) takes one character, not 1.5.
-// Each escaped character must start with a digit, or \D* would eat it too: that rules out
-// code with characters from 160 to 255. Returns null when the code can't be packed this way.
+// The regex is a character longer than the standard one, so it takes three triples to come
+// out ahead. Each escaped character must start with a digit, or \D* would eat it too: that
+// rules out code with characters from 160 to 255. Returns null when the code can't be packed this way.
 const TRIPLE_TAIL = /^[0-9A-F]{2}$/
 // A triple's character is left out when a site might drop or change it: spaces, invisible and
 // combining characters, and any that Unicode normalization rewrites.
@@ -99,17 +98,17 @@ function upperCaseNumbers(code) {
 }
 
 // Already-compressed code is returned unchanged, so pressing Compress twice does nothing.
-// Code that fits a dweet with the standard packing gets it. Longer code gets the denser
-// packing, with its number literals upper-cased, when that is what makes it fit.
+// Of the two packings, the one with fewer characters is used, so the count shows the room
+// a dweet really has left. The denser one upper-cases number literals; when it saves
+// nothing, the standard packing is used and the code stays as typed.
 export function compress(code) {
   if (isCompressed(code)) return code
   const standard = packPairs(packable(code))
-  if (countChars(standard) <= DWEET_LIMIT) return standard
   const text = packable(upperCaseNumbers(code))
   const dense = packTriples(text)
   // Checked by unpacking: the text must come back as it went in (but for a final ";").
-  const fits = dense && countChars(dense) <= DWEET_LIMIT && [text, text + ';'].includes(uncompress(dense))
-  return fits ? dense : standard
+  const smaller = dense && countChars(dense) < countChars(standard) && [text, text + ';'].includes(uncompress(dense))
+  return smaller ? dense : standard
 }
 
 export function uncompress(code) {
